@@ -1,0 +1,138 @@
+import streamlit as st
+import sys
+import os
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from utils.pest_utils import get_all_crops, lookup_pest_disease
+from utils.watsonx_utils import ask_granite, credentials_available
+
+# ── Page config ───────────────────────────────────────────────────────────────
+st.set_page_config(page_title="Pest & Disease Guidance", page_icon="🐛", layout="wide")
+
+# ── Header ────────────────────────────────────────────────────────────────────
+st.markdown(
+    """
+    <div style="background:#E8F5E9; padding:20px 25px; border-radius:10px;
+                border-left:6px solid #2E7D32; margin-bottom:20px;">
+        <h1 style="color:#2E7D32; margin:0;">🐛 Pest & Disease Guidance</h1>
+        <p style="color:#555; margin:5px 0 0 0;">
+            Search a comprehensive pest and disease reference table, then ask
+            IBM Granite AI for detailed treatment advice.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ── Load crop list ────────────────────────────────────────────────────────────
+all_crops = get_all_crops()
+
+# ── Section 1: Rule-based lookup ──────────────────────────────────────────────
+st.markdown("## 🔍 Section 1 — Quick Lookup Table")
+st.markdown(
+    "Select a crop and optionally enter a symptom keyword to filter results."
+)
+
+col1, col2 = st.columns(2)
+with col1:
+    selected_crop = st.selectbox("Select Crop", all_crops)
+with col2:
+    keyword = st.text_input(
+        "Symptom keyword (optional)",
+        placeholder="e.g. yellowing, blight, holes, wilt...",
+    )
+
+search_clicked = st.button("🔎 Search Pest & Disease Guide", type="primary", use_container_width=True)
+
+if search_clicked or selected_crop:
+    results = lookup_pest_disease(selected_crop, keyword)
+
+    if results.empty:
+        st.info(
+            f"No results found for **{selected_crop}**"
+            + (f" matching **'{keyword}'**" if keyword.strip() else "")
+            + ". Try a different keyword or select another crop."
+        )
+    else:
+        st.markdown(
+            f"**Found {len(results)} result(s) for {selected_crop}"
+            + (f" matching '{keyword}'" if keyword.strip() else "")
+            + ":**"
+        )
+        # Rename columns for display
+        display_df = results.rename(columns={
+            "pest_or_disease": "Pest / Disease",
+            "symptoms":        "Symptoms",
+            "remedy":          "Remedy / Treatment",
+        })
+        st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+        # Expandable detail cards for each result
+        st.markdown("### 📋 Detailed Cards")
+        for _, row in results.iterrows():
+            with st.expander(f"🦠 {row['pest_or_disease']}"):
+                col_a, col_b = st.columns(2)
+                with col_a:
+                    st.markdown("**🔴 Symptoms:**")
+                    for symptom in row["symptoms"].split(";"):
+                        st.markdown(f"- {symptom.strip()}")
+                with col_b:
+                    st.markdown("**✅ Remedy / Treatment:**")
+                    for step in row["remedy"].split(";"):
+                        st.markdown(f"- {step.strip()}")
+
+# ── Section 2: AI-powered advice ─────────────────────────────────────────────
+st.divider()
+st.markdown("## 🤖 Section 2 — Ask AI for Detailed Advice")
+st.markdown(
+    "Describe your problem in detail and IBM Granite will provide "
+    "in-depth, personalised guidance."
+)
+
+if not credentials_available():
+    st.warning(
+        "⚠️ IBM watsonx.ai credentials not configured. "
+        "Add your credentials to the `.env` file to enable AI advice."
+    )
+
+# Pre-fill prompt based on selected crop and keyword
+default_prompt = ""
+if selected_crop:
+    if keyword.strip():
+        default_prompt = (
+            f"My {selected_crop} crop is showing symptoms of {keyword}. "
+            f"What pest or disease could this be, and how do I treat it?"
+        )
+    else:
+        default_prompt = (
+            f"What are the most common pests and diseases affecting {selected_crop}, "
+            f"and how can I prevent or treat them?"
+        )
+
+ai_question = st.text_area(
+    "Your question for the AI",
+    value=default_prompt,
+    height=100,
+    placeholder="Describe your crop problem in detail...",
+)
+
+ask_ai_clicked = st.button("🤖 Ask IBM Granite", type="primary", use_container_width=True)
+
+if ask_ai_clicked:
+    if not ai_question.strip():
+        st.warning("Please enter a question.")
+    else:
+        with st.spinner("IBM Granite is analysing your problem..."):
+            response = ask_granite(ai_question)
+
+        st.markdown("### 💬 AI Response")
+        st.markdown(
+            f"""
+            <div style="background:#F1F8E9; border-radius:10px; padding:20px;
+                        border-left:5px solid #2E7D32;">
+                {response.replace(chr(10), '<br>')}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.caption("Response generated by IBM Granite via watsonx.ai")
