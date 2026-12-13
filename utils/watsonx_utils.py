@@ -7,14 +7,34 @@ Credentials are loaded from the .env file — never hardcoded.
 """
 
 import os
+import streamlit as st
 from dotenv import load_dotenv
 
 load_dotenv()
 
-WATSONX_API_KEY    = os.getenv("WATSONX_API_KEY", "")
-WATSONX_PROJECT_ID = os.getenv("WATSONX_PROJECT_ID", "")
-WATSONX_URL        = os.getenv("WATSONX_URL", "https://us-south.ml.cloud.ibm.com")
+WATSONX_API_KEY = (
+    st.secrets.get("WATSONX_API_KEY", "")
+    if hasattr(st, "secrets")
+    else ""
+) or os.getenv("WATSONX_API_KEY", "")
 
+WATSONX_PROJECT_ID = (
+    st.secrets.get("WATSONX_PROJECT_ID", "")
+    if hasattr(st, "secrets")
+    else ""
+) or os.getenv("WATSONX_PROJECT_ID", "")
+
+WATSONX_URL = (
+    st.secrets.get(
+        "WATSONX_URL",
+        "https://us-south.ml.cloud.ibm.com"
+    )
+    if hasattr(st, "secrets")
+    else "https://us-south.ml.cloud.ibm.com"
+) or os.getenv(
+    "WATSONX_URL",
+    "https://us-south.ml.cloud.ibm.com"
+)
 # IBM Granite model — use the version available on your watsonx.ai environment
 MODEL_ID = "meta-llama/llama-3-3-70b-instruct"
 
